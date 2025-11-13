@@ -21,76 +21,78 @@ public class GildedRose {
 
     public void updateQuality() {
         for (Item item : items) {
-            ItemType type = resolveType(item);
+            updateItem(item);
+        }
+    }
 
-            // Pre-expiry adjustments
-            if (!(type == ItemType.AGED_BRIE || type == ItemType.BACKSTAGE_PASS || type == ItemType.CONJURED || type == ItemType.ETERNAL_ARTIFACT)) {
-                if (item.quality > MIN_QUALITY && type != ItemType.SULFURAS) {
-                    item.quality -= 1;
-                    if (type == ItemType.PERISHABLE && item.quality > MIN_QUALITY) {
-                        item.quality -= 1; // extra degrade for perishable
-                    }
-                }
-            } else {
-                if (item.quality < MAX_QUALITY) {
-                    item.quality += 1; // base increase
-                    if (type == ItemType.BACKSTAGE_PASS) {
-                        if (item.sellIn < 11 && item.quality < MAX_QUALITY) {
-                            item.quality += 1;
-                        }
-                        if (item.sellIn < 6 && item.quality < MAX_QUALITY) {
-                            item.quality += 1;
-                        }
-                    } else if (type == ItemType.CONJURED) {
-                        // As in original code (bug retained): increase instead of degrade pre-expiry
-                        if (item.quality < MAX_QUALITY) {
-                            item.quality += 1;
-                        }
-                    } else if (type == ItemType.ETERNAL_ARTIFACT) {
-                        if (item.sellIn % 2 == 0 && item.quality < MAX_QUALITY) {
-                            item.quality += 1;
-                        }
-                    }
+    private void updateItem(Item item) {
+        ItemType type = resolveType(item);
+        applyPreExpiryAdjustments(item, type);
+        updateSellIn(item, type);
+        applyPostExpiryAdjustments(item, type);
+        enforceBounds(item, type);
+    }
+
+    private void applyPreExpiryAdjustments(Item item, ItemType type) {
+        if (isIncreasingType(type)) {
+            if (item.quality < MAX_QUALITY) {
+                item.quality += 1;
+                if (type == ItemType.BACKSTAGE_PASS) {
+                    adjustBackstageBonus(item);
+                } else if (type == ItemType.CONJURED) {
+                    // retain original bug: increase again pre-expiry
+                    if (item.quality < MAX_QUALITY) item.quality += 1;
+                } else if (type == ItemType.ETERNAL_ARTIFACT) {
+                    if (item.sellIn % 2 == 0 && item.quality < MAX_QUALITY) item.quality += 1;
                 }
             }
-
-            // sellIn update (Eternal & Sulfuras do not change)
-            if (type != ItemType.SULFURAS && type != ItemType.ETERNAL_ARTIFACT) {
-                item.sellIn -= 1;
-            }
-
-            // Post-expiry adjustments
-            if (item.sellIn < 0) {
-                if (type == ItemType.AGED_BRIE) {
-                    if (item.quality < MAX_QUALITY) {
-                        item.quality += 1;
-                    }
-                } else if (type == ItemType.BACKSTAGE_PASS) {
-                    item.quality = 0; // clearer than subtracting itself
-                } else if (type != ItemType.SULFURAS) {
-                    if (item.quality > MIN_QUALITY) {
-                        item.quality -= 1;
-                        if (type == ItemType.CONJURED && item.quality > MIN_QUALITY) {
-                            item.quality -= 1; // extra degrade after expiry
-                        }
-                        if (type == ItemType.PERISHABLE) {
-                            // original logic degraded 2 more after base -1
-                            if (item.quality > MIN_QUALITY) item.quality -= 2;
-                        }
-                    }
-                }
-                if (type == ItemType.ETERNAL_ARTIFACT && item.quality < MAX_QUALITY) {
-                    item.quality += 1; // extra slow growth post-expiry
-                }
-            }
-
-            // Enforce bounds (Sulfuras excluded from upper cap originally)
-            if (item.quality > MAX_QUALITY && type != ItemType.SULFURAS) {
-                item.quality = MAX_QUALITY;
-            }
-            if (item.quality < MIN_QUALITY) {
-                item.quality = MIN_QUALITY;
+        } else {
+            if (item.quality > MIN_QUALITY && type != ItemType.SULFURAS) {
+                item.quality -= 1;
+                if (type == ItemType.PERISHABLE && item.quality > MIN_QUALITY) item.quality -= 1;
             }
         }
+    }
+
+    private boolean isIncreasingType(ItemType type) {
+        return type == ItemType.AGED_BRIE || type == ItemType.BACKSTAGE_PASS || type == ItemType.CONJURED || type == ItemType.ETERNAL_ARTIFACT;
+    }
+
+    private void adjustBackstageBonus(Item item) {
+        if (item.sellIn < 11 && item.quality < MAX_QUALITY) item.quality += 1;
+        if (item.sellIn < 6 && item.quality < MAX_QUALITY) item.quality += 1;
+    }
+
+    private void updateSellIn(Item item, ItemType type) {
+        if (type != ItemType.SULFURAS && type != ItemType.ETERNAL_ARTIFACT) {
+            item.sellIn -= 1;
+        }
+    }
+
+    private void applyPostExpiryAdjustments(Item item, ItemType type) {
+        if (item.sellIn >= 0) return; // guard clause
+        if (type == ItemType.AGED_BRIE) {
+            if (item.quality < MAX_QUALITY) item.quality += 1;
+            return;
+        }
+        if (type == ItemType.BACKSTAGE_PASS) {
+            item.quality = 0;
+            return;
+        }
+        if (type != ItemType.SULFURAS) {
+            if (item.quality > MIN_QUALITY) {
+                item.quality -= 1;
+                if (type == ItemType.CONJURED && item.quality > MIN_QUALITY) item.quality -= 1;
+                if (type == ItemType.PERISHABLE && item.quality > MIN_QUALITY) item.quality = Math.max(MIN_QUALITY, item.quality - 2);
+            }
+        }
+        if (type == ItemType.ETERNAL_ARTIFACT && item.quality < MAX_QUALITY) {
+            item.quality += 1;
+        }
+    }
+
+    private void enforceBounds(Item item, ItemType type) {
+        if (item.quality > MAX_QUALITY && type != ItemType.SULFURAS) item.quality = MAX_QUALITY;
+        if (item.quality < MIN_QUALITY) item.quality = MIN_QUALITY;
     }
 }
