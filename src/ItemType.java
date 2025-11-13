@@ -1,0 +1,9 @@
+public enum ItemType {
+    AGED_BRIE,
+    BACKSTAGE_PASS,
+    CONJURED,
+    ETERNAL_ARTIFACT,
+    SULFURAS,
+    PERISHABLE,
+    DEFAULT
+}
